@@ -1,3 +1,17 @@
+## Changes in this fork
+- Fixed the A/B wipe shrinking the image on newer ComfyUI (December 2026)
+- Fixed pixel shift in unmasked edits when Image 1 sets the output size
+- Added Increment and Decrement seed modes
+
+## Install this fork
+Remove any existing copy of the node from `ComfyUI/custom_nodes`, then run this inside that folder:
+
+    git clone https://github.com/steveernst117/one-node-flux-2-klein
+
+Restart ComfyUI and hard-refresh your browser.
+
+
+
 # One Node · FLUX.2 [klein]
 
 A ComfyUI custom node that wraps the full FLUX.2 [klein] workflow into a single self-contained UI widget. No graph to build, no spaghetti wires to connect, just one powerful node with everything inside.
