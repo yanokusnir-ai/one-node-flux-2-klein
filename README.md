@@ -154,6 +154,14 @@ Built with the help of [Claude](https://claude.ai) by Anthropic.
 
 ## Changelog
 
+### December 31, 2026
+
+**Forked by steveernst117**
+
+- Fixed the A/B wipe shrinking the image on newer ComfyUI
+- Fixed pixel shift in unmasked edits when Image 1 sets the output size
+- Added Increment and Decrement seed modes
+
 ### July 17, 2026
 
 **New UPSCALE mode (SeedVR2)**
