@@ -65,7 +65,7 @@ The node has 7 modes, switchable with a single click:
 Clone this repo into your ComfyUI `custom_nodes` folder:
 
 ```
-git clone https://github.com/yanokusnir-ai/one-node-flux-2-klein.git
+git clone https://github.com/steveernst117/one-node-flux-2-klein.git
 ```
 
 You need one additional custom node for inpaint and outpaint modes:
