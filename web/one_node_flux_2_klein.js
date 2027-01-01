@@ -875,6 +875,8 @@ app.registerExtension({
           // Seed
           randomizeSeed: saved.randomizeSeed!==undefined?saved.randomizeSeed:true,
           seed:          saved.seed||0,
+          seedStep:      saved.seedStep||0,      // 0 fixed, 1 increment, -1 decrement
+          lastSeed:      saved.lastSeed??null,
           i2iImage:      saved.i2iImage||null,
           i2iDenoise:    saved.i2iDenoise!==undefined?saved.i2iDenoise:0.75,
           inpaintDenoise: saved.inpaintDenoise!==undefined?saved.inpaintDenoise:1.0,
@@ -963,7 +965,7 @@ app.registerExtension({
           resLabel:S.resLabel, resW:S.resW, resH:S.resH,
           isCustomRes:S.isCustomRes, customW:S.customW, customH:S.customH,
           useSizeFromImage1:S.useSizeFromImage1,
-          randomizeSeed:S.randomizeSeed, seed:S.seed,
+          randomizeSeed:S.randomizeSeed, seed:S.seed, seedStep:S.seedStep, lastSeed:S.lastSeed,
           advancedUI:S.advancedUI, steps:S.steps, cfg:S.cfg, sampler:S.sampler, scheduler:S.scheduler, denoise:S.denoise,
           image1Name:S.image1Name, image2Name:S.image2Name,
           fsTarget:S.fsTarget, fsSource:S.fsSource, fsLora:S.fsLora, fsResizeLonger:S.fsResizeLonger, bgRemovalModel:S.bgRemovalModel,
@@ -1949,7 +1951,7 @@ app.registerExtension({
             const cBase=mk("img",{position:"absolute",inset:"0",width:"100%",height:"100%",objectFit:"contain"});
             cBase.src=baseSrc||"";
             const cGen=mk("div",{position:"absolute",top:"0",left:"0",bottom:"0",overflow:"hidden",width:"100%"});
-            const cGenImg=mk("img",{position:"absolute",top:"0",left:"0",height:"100%",objectFit:"contain"});
+            const cGenImg=mk("img",{position:"absolute",top:"0",left:"0",height:"100%",objectFit:"contain",maxWidth:"none"});
             cGen.appendChild(cGenImg);
             cGenImg.src=genSrc||"";
             const cLine=mk("div",{position:"absolute",top:"0",bottom:"0",width:"2px",
@@ -6460,7 +6462,8 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
       const _advSeedRefresh=()=>{
         _advSeedLockBtn.innerHTML="";
         const ico=mk("span"); ico.innerHTML=S.randomizeSeed?_advSeedIconDice:_advSeedIconLock;
-        tx(_advSeedStateLbl,S.randomizeSeed?"Random":"Locked");
+        tx(_advSeedStateLbl,S.randomizeSeed?"Random":S.seedStep>0?"Increment":S.seedStep<0?"Decrement":"Locked");
+        _advSeedLockBtn.title="Click to cycle: Random, Locked, Increment, Decrement";
         const col=S.randomizeSeed?ADV_LABEL:"#c0a0ff";
         _advSeedLockBtn.style.color=col;
         _advSeedStateLbl.style.color=col;
@@ -6469,9 +6472,25 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
         _advSeedInp.style.opacity=S.randomizeSeed?"0.4":"1";
       };
       _advSeedRefresh();
-      _advSeedLockBtn.onclick=()=>{ S.randomizeSeed=!S.randomizeSeed; persist(); _advSeedRefresh(); _advRefresh(); };
+      _advSeedLockBtn.onclick=()=>{
+        if(S.randomizeSeed){ S.randomizeSeed=false; S.seedStep=0; }
+        else if(S.seedStep===0) S.seedStep=1;
+        else if(S.seedStep===1) S.seedStep=-1;
+        else { S.randomizeSeed=true; S.seedStep=0; }
+        persist(); _advSeedRefresh(); _advRefresh(); };
       _advSeedLockBtn.onmouseenter=()=>{ _advSeedLockBtn.style.color="#d0b0ff"; _advSeedStateLbl.style.color="#d0b0ff"; };
       _advSeedLockBtn.onmouseleave=()=>_advSeedRefresh();
+
+      // Seed for the next run. In +1 / -1 mode a freshly typed seed is used as is,
+      // then stepped on each following run, so the box shows the seed just used.
+      const _nextSeed=()=>{
+        if(S.randomizeSeed) S.seed=Math.floor(Math.random()*999999999999);
+        else if(S.seedStep&&S.seed===S.lastSeed) S.seed=Math.max(0,S.seed+S.seedStep);
+        S.lastSeed=S.seed;
+        if(S._pendingMeta) S._pendingMeta.seed=S.seed;   // saved with the image
+        seedInp.setVal(S.seed); _advSeedInp.setVal(S.seed); persist();
+        return S.seed;
+      };
 
       // Helper: inline label+control pair
       const _mkInline=(lbl,el)=>{
@@ -6506,7 +6525,8 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
       });
       const _seedLockedIcon=mk("span",{fontSize:"12px",flexShrink:"0"});tx(_seedLockedIcon,"🔒");
       const _seedLockedText=mk("div",{fontSize:"8px",color:"rgba(200,180,255,.9)",lineHeight:"1.5",flex:"1"});
-      tx(_seedLockedText,"Seed is locked — you left it fixed.");
+      const _seedWarnText=()=>tx(_seedLockedText,S.seedStep?`Seed steps by ${S.seedStep>0?"+1":"−1"} each run.`:"Seed is locked — you left it fixed.");
+      _seedWarnText();
       const _seedLockedBtn=mk("button",{
         background:"rgba(160,120,255,.25)",border:"1px solid rgba(160,120,255,.6)",
         borderRadius:"4px",padding:"3px 8px",fontSize:"8px",fontWeight:"700",
@@ -6517,13 +6537,14 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
       _seedLockedBtn.onmouseenter=()=>{_seedLockedBtn.style.background="rgba(160,120,255,.4)";};
       _seedLockedBtn.onmouseleave=()=>{_seedLockedBtn.style.background="rgba(160,120,255,.25)";};
       _seedLockedBtn.onclick=()=>{
-        S.randomizeSeed=true; persist();
+        S.randomizeSeed=true; S.seedStep=0; persist();
         _advSeedRefresh();
         _advRefresh();
       };
       _seedLockedWarn.append(_seedLockedIcon,_seedLockedText,_seedLockedBtn);
 
       const _advRefresh=()=>{
+        _seedWarnText();
         // UPSCALE has no sampler/seed controls at all, so keep them hidden there even when
         // Advanced control is on (this runs on its own from the Settings toggle too).
         const _upActive=(typeof activePill!=="undefined"&&activePill==="upscale");
@@ -7224,7 +7245,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
         width:"100%", // starts at 100% so only generated is visible
       });
       const comparerGenImg=mk("img",{
-        position:"absolute",top:"0",left:"0",height:"100%",objectFit:"contain",
+        position:"absolute",top:"0",left:"0",height:"100%",objectFit:"contain",maxWidth:"none",
       });
       comparerGen.appendChild(comparerGenImg);
 
@@ -9922,8 +9943,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
             if(prompt["FKI:209"]) prompt["FKI:209"].inputs.image=["FKI:scaleInp",0];
           }
 
-          const seed=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seed;seedInp.setVal(seed);_advSeedInp.setVal(seed);_advSeedRefresh();persist();}
+          const seed=_nextSeed();
           set(WFI.sampler,"seed",seed); _setAdv(WFI.sampler);
           set(WFI.save,"filename_prefix","one-node-flux-2-klein/FK");
           _applyAutoSave(WFI.save);
@@ -10008,8 +10028,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
           // _opMaskName holds the white-on-black mask uploaded alongside the padded image
           set(WFO.loadMask, "image",      _opMaskName||"example_mask.png");
 
-          const seed=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seed;seedInp.setVal(seed);_advSeedInp.setVal(seed);_advSeedRefresh();persist();}
+          const seed=_nextSeed();
           set(WFO.sampler,"seed",seed); _setAdv(WFO.sampler);
           // Outpaint MUST always run at full denoise — the new area starts as empty padding,
           // so anything below 1.0 leaves it grey/unfilled. The inpaint "Change strength" slider
@@ -10086,8 +10105,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
           // Face LoRA — always set from Settings (validated before reaching here)
           set(WFF.lora,"lora_name",S.fsLora);
 
-          const seed=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seed;seedInp.setVal(seed);_advSeedInp.setVal(seed);_advSeedRefresh();persist();}
+          const seed=_nextSeed();
           set(WFF.sampler,"seed",seed); _setAdv(WFF.sampler);
 
           // Prompt: use user prompt if non-empty, otherwise keep hardcoded workflow prompt
@@ -10202,8 +10220,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
           }
 
           // Seed + advanced control distributed across the split sampler.
-          const seedP=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seedP;seedInp.setVal(seedP);_advSeedInp.setVal(seedP);_advSeedRefresh();persist();}
+          const seedP=_nextSeed();
           set(WFP.noise,"noise_seed",seedP);
           const _poseSteps=S.advancedUI?(S.steps||4):4;
           const _poseCfg=S.advancedUI?(S.cfg!==undefined?S.cfg:1):1;
@@ -10255,8 +10272,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
           const i2iLoraRef=_applyLoRAs(i2iModelSrc,"FK:");
           set("FK:169","model",typeof i2iLoraRef==="string"?[i2iLoraRef,0]:i2iLoraRef);
 
-          const seed=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seed;seedInp.setVal(seed);_advSeedInp.setVal(seed);_advSeedRefresh();persist();}
+          const seed=_nextSeed();
           set("FK:171","seed",seed);
           set("FK:171","denoise",S.i2iDenoise!==undefined?S.i2iDenoise:0.75);
           _setAdv("FK:171",true); // skipDenoise=true — denoise controlled by slider, not advanced
@@ -10283,8 +10299,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
           const finalModelRef=_applyLoRAs(modelSrc,"FK:");
           set(WF.sampling,"model",typeof finalModelRef==="string"?[finalModelRef,0]:finalModelRef);
 
-          const seed=S.randomizeSeed?Math.floor(Math.random()*999999999999):S.seed;
-          if(S.randomizeSeed){S.seed=seed;seedInp.setVal(seed);_advSeedInp.setVal(seed);_advSeedRefresh();persist();}
+          const seed=_nextSeed();
           set(WF.sampler,"seed",seed); _setAdv(WF.sampler);
 
           set(WF.promptPos,"text",_effectivePrompt);
@@ -10368,6 +10383,35 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
               if(prompt[WF.vaeEnc2]) prompt[WF.vaeEnc2].inputs.pixels=[WF.loadImage2,0];
               delete prompt[WF.scaleImg1];
               delete prompt[WF.scaleImg2];
+            }
+
+            // Pixel-shift fix: when Image 1 drives the output size, the reference
+            // and the generated latent must be exactly the same size (multiple of
+            // 16). Resize (never crop) to that size, then restore the original.
+            if(effectiveSrc==="img1"){
+              const dims=await new Promise(res=>{
+                const im=new Image();
+                im.onload=()=>res({w:im.naturalWidth,h:im.naturalHeight});
+                im.onerror=()=>res(null);
+                im.src=api.apiURL(`/view?filename=${encodeURIComponent(img1Name)}&type=input&subfolder=`);
+              });
+              if(dims){
+                const mp=+(S.downscaleRefMP)>0?+(S.downscaleRefMP):1.0;
+                const k=S.downscaleRef?Math.sqrt(mp*1024*1024/(dims.w*dims.h)):1;
+                const gw=snapRes(dims.w*k), gh=snapRes(dims.h*k);
+                const resize=(image,width,height)=>({class_type:"ImageScale",
+                  inputs:{image,width,height,upscale_method:"lanczos",crop:"disabled"}});
+                delete prompt[WF.scaleImg1];
+                prompt["FK:align"]=resize([WF.loadImage1,0],gw,gh);
+                prompt[WF.vaeEnc1].inputs.pixels=["FK:align",0];
+                prompt[WF.latent].inputs.width=gw;
+                prompt[WF.latent].inputs.height=gh;
+                delete prompt[WF.getSize];
+                if(gw!==dims.w||gh!==dims.h){
+                  prompt["FK:restore"]=resize(["FK:152",0],dims.w,dims.h);
+                  prompt[WF.saveImage].inputs.images=["FK:restore",0];
+                }
+              }
             }
           }
         }
@@ -11169,7 +11213,7 @@ width:"34px",background:C.bg2,border:`1px solid ${C.border}`,borderRadius:"4px",
             if(!S.advancedUI){ S.advancedUI=true; _advRefresh(); advUIToggle._setChecked(true); }
           }
           if(meta.seed!==undefined&&meta.randomizeSeed===false){
-            S.randomizeSeed=false; S.seed=meta.seed;
+            S.randomizeSeed=false; S.seedStep=0; S.seed=meta.seed;
             seedInp.setVal(meta.seed); _advSeedInp.setVal(meta.seed); _advSeedRefresh();
           }
           // LoRAs — grow slots if the saved generation used more than we currently show
